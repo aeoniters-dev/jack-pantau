@@ -166,6 +166,7 @@ function posHtml() {
 // ---------- 4b. v1.6 (Jack 7 Nov): CLOSE ALL PROFIT / CLOSE ALL LOSS (sama app PC) - akaun USD sahaja ----------
 let TUTUP_ST = null;   // {id, jenis, t} arahan terakhir dari telefon ini
 function tutupHtml(L) {
+  if (PERANAN === 'PEMERHATI') return '';   // v1.8 (Jack 21 Nov): PEMERHATI tengok sahaja
   if (AKN === 'c') return '<div class="dd" style="font-size:11px;margin-top:8px">CLOSE dari telefon: akaun ' + esc(((((P || {}).data || {}).akaun) || {}).mata || 'USD') + ' sahaja (sama app PC).</div>';
   const U = L.filter(p => p.pl > 0), R = L.filter(p => p.pl < 0), sU = U.reduce((s, p) => s + p.pl, 0), sR = R.reduce((s, p) => s + p.pl, 0);
   let st = '';
@@ -274,9 +275,9 @@ function aknHtml() {   // v1.3: pilih akaun USD / USC (hanya bila MT5 kedua ada)
     '<button type="button" role="tab" aria-selected="' + (AKN === k) + '" data-akn="' + k + '" class="' + (AKN === k ? 'on' : '') + '" style="flex:1;min-height:42px;font-size:13px;font-weight:700">COMMAND CENTER (' + esc(t) + ')<div style="font-size:10px;font-weight:400" class="dim">' + esc((a || {}).login || '') + '</div></button>').join('') + '</div>';
 }
 function lukis() {
-  const adm = PERANAN === 'ADMIN';
+  const adm = PERANAN === 'ADMIN', pem = PERANAN === 'PEMERHATI';
   if (AKN === 'c' && !((P && P.data) || {}).kedua) AKN = 'u';
-  $('#app').innerHTML = aknHtml() + akaunHtml() + beritaHtml() + eaHtml() + posHtml() + (adm ? kesHtml() : pcSayaHtml()) + '<div class="foot">Pantau sahaja · data PC setiap 60 s' + (adm ? ' · client setiap 5 min' : '') + ' · auto muat ' + SEGAR_S + ' s</div>';
+  $('#app').innerHTML = aknHtml() + akaunHtml() + beritaHtml() + eaHtml() + posHtml() + (adm ? kesHtml() : pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : 'Pantau sahaja') + ' · data PC setiap 60 s' + (adm ? ' · client setiap 5 min' : '') + ' · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
   document.querySelectorAll('[data-ea]').forEach(el => { const f = () => plPanel('h', el.dataset.ea); el.onclick = f; el.onkeydown = e => { if (e.key === 'Enter') f(); }; });   // v1.5
@@ -293,6 +294,7 @@ async function muat() {
   if (!TOKEN) return loginView();
   $('#bOut').hidden = false; $('#bRef').hidden = false;
   if (!P && !K) $('#app').innerHTML = '<div class="card dim">memuat...</div>';
+  if (PERANAN === 'PEMERHATI') return muatClient('pemerhati_pantau');   // v1.8: data PC ADMIN, tengok sahaja (SQL 20)
   if (PERANAN !== 'ADMIN') return muatClient();
   const [rp, rk, rr] = await Promise.allSettled([rpc('admin_pantau', { p_token: TOKEN }), rpc('admin_kesihatan', { p_token: TOKEN }), rpc('perintah_senarai', { p_token: TOKEN })]);
   const sesi = v => v.status === 'fulfilled' && v.value && v.value.ok === false && /sesi|admin/i.test(v.value.msg || '');
@@ -306,11 +308,12 @@ async function muat() {
   $('#umur').textContent = tAmbil ? new Date(tAmbil).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) : '';
   clearTimeout(timer); timer = setTimeout(muat, SEGAR_S * 1000);
 }
-async function muatClient() {   // v1.2: client = akaun sendiri sahaja (SQL 17 pantau_saya / perintah_saya_status)
-  const [rp, rs] = await Promise.allSettled([rpc('pantau_saya', { p_token: TOKEN }), rpc('perintah_saya_status', { p_token: TOKEN })]);
+async function muatClient(fn) {   // v1.2: client = akaun sendiri sahaja (SQL 17 pantau_saya / perintah_saya_status) · v1.8: fn = pemerhati_pantau
+  const pem = fn === 'pemerhati_pantau';
+  const [rp, rs] = await Promise.allSettled([rpc(fn || 'pantau_saya', { p_token: TOKEN }), pem ? Promise.resolve(null) : rpc('perintah_saya_status', { p_token: TOKEN })]);
   if (rp.status === 'fulfilled' && rp.value && rp.value.ok === false && /sesi/i.test(rp.value.msg || '')) { TOKEN = null; ls.del('jp_token'); P = null; return loginView(rp.value.msg); }
   if (rp.status === 'fulfilled' && rp.value && rp.value.ok) { P = rp.value; SAYA = rp.value.ahli || SAYA; ralatP = null; }
-  else if (rp.status === 'rejected' && rp.reason && rp.reason.code === 404) ralatP = 'Pantau telefon untuk client belum diaktifkan oleh admin. Cuba lagi nanti.';
+  else if (rp.status === 'rejected' && rp.reason && rp.reason.code === 404) ralatP = pem ? 'Mod tengok sahaja belum aktif di server: jalankan UI\\supabase\\20_pemerhati.sql.' : 'Pantau telefon untuk client belum diaktifkan oleh admin. Cuba lagi nanti.';
   if (rs.status === 'fulfilled' && rs.value && rs.value.ok) PRS = rs.value.perintah;
   if (P || ralatP) { tAmbil = Date.now(); lukis(); }
   else $('#app').innerHTML = '<div class="card r">Gagal ambil data. Semak internet, tekan ⟳.</div>';
