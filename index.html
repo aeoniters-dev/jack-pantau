@@ -51,6 +51,8 @@ const ls = { get(k){ try { return localStorage.getItem(k); } catch(e) { return n
 let AKN = ls.get('jp_akn') || 'u';
 const D = () => { const x = (P && P.data) || {}; return AKN === 'c' && x.kedua ? x.kedua : x; };
 let PERANAN = ls.get('jp_peranan') || 'ADMIN', SAYA = null, PRS = null, TOKEN = ls.get('jp_token'), timer = null, buka = new Set(), P = null, K = null, PR = {}, tAmbil = 0, plTab = null, ralatP = null;
+// v1.9 (Jack 26 Nov): PELABUR - PB = pelabur_saya (telefon investor) · PBA = admin_pelabur (kad PELABUR ADMIN) · SQL 21
+let PB = null, PBA = null, PBA404 = false;
 async function rpc(nama, body) {
   const r = await fetch(URL_SB + '/rest/v1/rpc/' + nama, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) { const e = new Error('HTTP ' + r.status); e.code = r.status; throw e; }
@@ -266,6 +268,170 @@ async function hantarTutupSaya(paksa) {
     PRS = { id: q.id || '?', status: 'BARU', nota: 'dihantar · app PC ambil dalam ~1 min' }; lukis();
   } catch (e) { alert0('Gagal hantar: ' + e.message); }
 }
+// ---------- 6. v1.9 (Jack 26 Nov): PELABUR (SQL 21) ----------
+// Unit: harga unit = equity / jumlah unit. Fee 50-50 hanya atas nilai melepasi HWM (modal / paras tertinggi). Kira di server.
+const d2 = v => v == null ? '-' : '$' + Number(v).toFixed(2);
+const sd = v => v == null ? '-' : (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(Number(v)).toFixed(2);
+const pct = v => v == null ? '' : ' (' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Number(v)).toFixed(1) + '%)';
+const tkh = s => { if (!s) return '-'; const d = new Date(s); return d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+const JL = { DEPOSIT: 'DEPOSIT', WITHDRAW: 'WITHDRAW', FEE_KELUAR: 'FEE', FEE_MASUK: 'FEE MASUK', MINGGU: 'TUTUP MINGGU' };
+function feeBaris(s) {   // baris fee 50-50 untuk seorang pelabur
+  if (s.kurang_hwm > 0) return '<span class="a">belum lepas modal · perlu ' + sd(s.kurang_hwm) + ' lagi</span>';
+  return s.fee_tunggak > 0 ? '<span>' + d2(s.fee_tunggak) + ' <span class="dim">(dikira TUTUP MINGGU)</span></span>' : '<span class="dim">$0.00</span>';
+}
+function aliranHtml(L, admin) {
+  L = (L || []).filter(x => !(x.jenis === 'FEE_KELUAR' && x.nota === 'TUTUP MINGGU') && (admin || x.jenis !== 'FEE_MASUK'));
+  if (!L.length) return '<div class="dim">Belum ada rekod.</div>';
+  return L.map(x => '<div class="tr"><div class="row"><span>' + (admin ? '<b>' + esc(x.nama || x.ahli_id) + '</b> · ' : '') + '<span class="' + (x.jenis === 'DEPOSIT' ? 'g' : x.jenis === 'WITHDRAW' ? 'a' : 'c') + '">' + esc(JL[x.jenis] || x.jenis) + '</span></span>' +
+    '<b>' + (x.jenis === 'MINGGU' ? '<span class="' + kc(x.untung) + '">' + sd(x.untung) + '</span>' : d2(x.amaun)) + '</b></div>' +
+    '<div class="row dim" style="font-size:11px"><span>' + tkh(x.masa) + '</span><span>' + (x.jenis === 'MINGGU' ? 'fee 50-50 ' + d2(x.amaun) + ' · nilai ' + d2(x.nilai) : esc(x.nota || '')) + '</span></div></div>').join('');
+}
+// --- telefon PELABUR ---
+function lukisPelabur() {
+  const R = PB || {}, s = R.saya, nm = (R.ahli && (R.ahli.nama || R.ahli.id)) || '';
+  let h = '';
+  if (ralatP) h = '<div class="card a">' + esc(ralatP) + '</div>';
+  else if (!s) h = '<div class="card dim">Akaun pelabur ' + esc(nm) + ' belum ada deposit direkod. Hubungi Jack.</div>';
+  else {
+    const lewat = R.umur_s == null || R.umur_s > 180, bh = s.bahagian || 0;
+    h += '<div class="card"><div class="row"><span class="c" style="letter-spacing:2px;font-weight:700">PELABUR</span><span class="dim" style="font-size:11px">' + esc(nm) + ' · ' + esc(String(s.akaun || '')) + '</span></div>' +
+      '<div class="big" style="margin:4px 0">' + (s.ada_data ? d2(s.nilai) : '-') + ' <span style="font-size:14px">USD</span></div>' +
+      '<div class="row"><span class="dim">MODAL</span><span>' + d2(s.deposit) + '</span></div>' +
+      (s.withdraw > 0 ? '<div class="row"><span class="dim">SUDAH WITHDRAW</span><span>' + d2(s.withdraw) + '</span></div>' : '') +
+      '<div class="row"><span class="dim">JUMLAH P/L</span><span class="' + kc(s.pl) + '" style="font-weight:700">' + sd(s.pl) + pct(s.pl_pct) + '</span></div>' +
+      '<div class="row"><span class="dim">FEE 50-50</span>' + feeBaris(s) + '</div>' +
+      '<div class="row"><span class="dim">FEE SUDAH DIBAYAR</span><span>' + d2(s.fee) + '</span></div>' +
+      '<div class="row"><span class="dim">BOLEH WITHDRAW</span><span class="g">' + d2(Math.max(0, (s.nilai || 0) - (s.fee_tunggak || 0))) + '</span></div>' +
+      '<div class="row" style="font-size:11px;margin-top:4px"><span class="' + (lewat ? 'a' : 'dd') + '">data PC: ' + ago(R.umur_s == null ? null : R.umur_s / 60) + (lewat ? ' ⚠ nilai mungkin lama' : '') + '</span><span class="dim">bahagian akaun ' + (bh * 100).toFixed(1) + '%</span></div></div>';
+    const Ps = R.posisi || [];
+    if (Ps.length) {
+      const j = Ps.reduce((a, p) => a + (p.pl || 0), 0);
+      h += '<div class="h"><span>POSISI TERBUKA</span><span class="dim">' + Ps.length + ' · bahagian kau</span></div><div class="card">' + Ps.map(p => '<div class="tr"><div class="row"><span><b>' + esc(p.ea) + '</b> · ' + esc(String(p.simbol || '').split('.')[0]) + ' <span class="' + (p.arah === 'BUY' ? 'g' : 'r') + '">' + esc(p.arah) + '</span></span><b class="' + kc(p.pl) + '">' + sd((p.pl || 0) * bh) + '</b></div>' +
+        '<div class="row dim" style="font-size:11px"><span>akaun ' + sd(p.pl) + '</span><span>' + (p.pips == null ? '' : (p.pips > 0 ? '+' : '') + Number(p.pips).toFixed(1) + 'p') + '</span></div></div>').join('') +
+        '<div class="row" style="margin-top:8px;font-weight:700"><span class="c">JUMLAH (terapung)</span><span class="' + kc(j) + '">' + sd(j * bh) + '</span></div></div>';
+    }
+    const T = R.trade || [];
+    let jb = 0, ja = 0, rows = '';
+    T.forEach(r => {
+      const [hr, tin, tout, ea, arah, lot, en, tu, pips, pl, sebab] = r; jb += (pl || 0) * bh; ja += pl || 0;
+      rows += '<div class="tr"><div class="row"><span>' + esc(hr || '') + ' · ' + esc(tin || '-') + '→' + esc(tout) + ' <b>' + esc(ea || '-') + '</b> <span class="' + (arah === 'BUY' ? 'g' : 'r') + '">' + esc(arah) + '</span></span><b class="' + kc(pl) + '">' + sd((pl || 0) * bh) + '</b></div>' +
+        '<div class="row dim" style="font-size:11px"><span>akaun ' + sd(pl) + ' · ' + (lot != null ? Number(lot).toFixed(2) : '') + '</span><span><span class="' + kc(pips) + '">' + (pips == null ? '' : (pips > 0 ? '+' : '') + Number(pips).toFixed(1) + 'p') + '</span> · ' + esc(sebab || '') + '</span></div></div>';
+    });
+    h += '<div class="h"><span>TRADE MINGGU INI</span><span class="dim">' + (R.label_m ? 'mula ' + esc(R.label_m) + ' · ' : '') + 'bahagian kau ' + (bh * 100).toFixed(1) + '%</span></div><div class="card">' +
+      (T.length ? rows + '<div class="row" style="margin-top:8px;font-weight:700"><span>JUMLAH · ' + T.length + ' trade <span class="dim" style="font-weight:400">(akaun ' + sd(ja) + ')</span></span><span class="' + kc(jb) + '">' + sd(jb) + '</span></div>' +
+        '<div class="dim" style="font-size:11px;margin-top:4px">Bahagian ikut % semasa. Fee 50-50 dikira pada jumlah minggu (TUTUP MINGGU), bukan setiap trade.</div>' : '<div class="dim">Tiada trade tutup minggu ini.</div>') + '</div>';
+    h += '<div class="h"><span>SEJARAH</span><span class="dim">deposit · withdraw · minggu</span></div><div class="card">' + aliranHtml(R.aliran, false) + '</div>';
+  }
+  $('#app').innerHTML = h + '<div class="foot">PELABUR · tengok sahaja (' + esc((R.ahli && R.ahli.id) || '') + ') · auto muat ' + SEGAR_S + ' s</div>';
+}
+async function muatPelabur() {
+  let r = null;
+  try { r = await rpc('pelabur_saya', { p_token: TOKEN }); }
+  catch (e) { if (e.code === 404) ralatP = 'Mod pelabur belum aktif di server: jalankan UI\\supabase\\21_pelabur.sql.'; }
+  if (r && r.ok === false && /sesi/i.test(r.msg || '')) { TOKEN = null; ls.del('jp_token'); PB = null; return loginView(r.msg); }
+  if (r && r.ok) { PB = r; ralatP = null; }
+  else if (r && r.ok === false) ralatP = r.msg;
+  if (PB || ralatP) { tAmbil = Date.now(); lukisPelabur(); }
+  else $('#app').innerHTML = '<div class="card r">Gagal ambil data. Semak internet, tekan ⟳.</div>';
+  $('#umur').textContent = tAmbil ? new Date(tAmbil).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) : '';
+  clearTimeout(timer); timer = setTimeout(muat, SEGAR_S * 1000);
+}
+// --- ADMIN: kad PELABUR ---
+function pelaburAdminHtml() {
+  if (PBA404) return '<div class="h"><span>PELABUR</span></div><div class="card dd" style="font-size:12px">Belum aktif: jalankan UI\\supabase\\21_pelabur.sql.</div>';
+  if (!PBA) return '';
+  const A = PBA.akaun || [], C = PBA.calon || [];
+  if (!A.length && !C.length) return '';
+  let h = '<div class="h"><span>PELABUR</span><span class="dim">fee 50-50 · HWM</span></div>';
+  A.forEach(k => {
+    const lewat = k.umur_s == null || k.umur_s > 300;
+    h += '<div class="card"><div class="row"><span class="c" style="font-weight:700">AKAUN ' + esc(String(k.akaun)) + '</span><span class="dim" style="font-size:11px">' + (k.equity == null ? '<span class="a">tiada data PC</span>' : 'equity ' + d2(k.equity) + ' · ' + k.posisi + ' posisi') + '</span></div>' +
+      '<div class="row dim" style="font-size:11px"><span>harga unit ' + (k.harga != null ? Number(k.harga).toFixed(4) : '-') + ' · tutup minggu terakhir ' + (k.minggu_akhir ? tkh(k.minggu_akhir) : 'belum') + '</span><span class="' + (lewat ? 'a' : 'dd') + '">' + ago(k.umur_s == null ? null : k.umur_s / 60) + '</span></div>' +
+      (k.orang || []).map(o => '<div class="tr"><div class="row"><span><b>' + esc(o.nama || o.ahli_id) + '</b> <span class="dd">' + esc(o.ahli_id) + (o.jenis === 'PENGURUS' ? ' · FEE KAU' : '') + ' · ' + (o.bahagian * 100).toFixed(1) + '%</span></span><b>' + d2(o.nilai) + '</b></div>' +
+        (o.jenis === 'PENGURUS' ? '<div class="row dim" style="font-size:11px"><span>fee terkumpul dalam akaun (belum withdraw)</span><span></span></div>'
+          : '<div class="row" style="font-size:11px"><span class="dim">modal ' + d2(o.deposit) + (o.withdraw > 0 ? ' · wd ' + d2(o.withdraw) : '') + ' · P/L <span class="' + kc(o.pl) + '">' + sd(o.pl) + pct(o.pl_pct) + '</span></span><span>fee: ' + feeBaris(o) + '</span></div>' +
+            '<div class="row dim" style="font-size:11px"><span>HWM ' + d2(o.hwm) + '</span><span>fee sudah diambil ' + d2(o.fee) + '</span></div>') + '</div>').join('') +
+      '<div class="row" style="margin-top:10px;gap:6px"><button type="button" class="pbb" data-j="DEPOSIT" data-ak="' + k.akaun + '" style="flex:1;border-color:var(--g);color:var(--g)">+ DEPOSIT</button><button type="button" class="pbb btn-a" data-j="WITHDRAW" data-ak="' + k.akaun + '" style="flex:1">− WITHDRAW</button><button type="button" class="pbm" data-ak="' + k.akaun + '" style="flex:1;border-color:var(--c);color:var(--c)">TUTUP MINGGU</button></div></div>';
+  });
+  if (!A.length) h += '<div class="card"><div class="dim" style="font-size:12px">' + C.length + ' ID pelabur belum ada deposit.</div><button type="button" class="pbb" data-j="DEPOSIT" style="margin-top:8px;width:100%;border-color:var(--g);color:var(--g)">+ DEPOSIT PERTAMA</button></div>';
+  const L = PBA.aliran || [];
+  if (L.length) h += '<div class="card"><div class="k row" data-i="__pba" role="button" tabindex="0" style="cursor:pointer"><span class="dim">SEJARAH PELABUR (' + L.length + ')</span><span class="c">' + (buka.has('__pba') ? '▾' : '▸') + '</span></div>' + (buka.has('__pba') ? aliranHtml(L, true) : '') + '</div>';
+  return h;
+}
+function eqAkaun(ak) {   // equity semasa akaun dari kad PELABUR / data PC
+  const k = ((PBA && PBA.akaun) || []).find(x => String(x.akaun) === String(ak));
+  if (k && k.equity != null) return Number(k.equity);
+  const x = (P && P.data) || {};
+  for (const d of [x, x.kedua]) if (d && d.akaun && String(d.akaun.login) === String(ak) && d.akaun.equity != null) return Number(d.akaun.equity);
+  return null;
+}
+function pbBorang(jenis, ak) {
+  const A = (PBA && PBA.akaun) || [], k = A.find(x => String(x.akaun) === String(ak));
+  const org = jenis === 'WITHDRAW' ? ((k && k.orang) || []).filter(o => o.unit > 0) : [...(k ? (k.orang || []).filter(o => o.jenis === 'PELABUR') : []), ...(PBA.calon || []).map(c => ({ ahli_id: c.id, nama: c.nama, baru: 1 }))];
+  if (!org.length) return alert0(jenis === 'WITHDRAW' ? 'Tiada pelabur untuk withdraw.' : 'Tiada ID PELABUR. Cipta ID dulu (SQL 21 bahagian 8).');
+  const x = (P && P.data) || {}, akDef = ak || ((x.kedua && x.kedua.akaun && x.kedua.akaun.login) || (x.akaun && x.akaun.login) || '');
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:460px;margin-top:6vh"><div class="row"><b class="' + (jenis === 'DEPOSIT' ? 'g' : 'a') + '" style="letter-spacing:1px">' + (jenis === 'DEPOSIT' ? '+ DEPOSIT' : '− WITHDRAW') + ' PELABUR</b><button id="ovx" type="button" aria-label="Tutup">✕</button></div>' +
+    '<label class="dim" for="fo">Pelabur</label><select id="fo" style="font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#06121a;color:var(--t);margin:6px 0 12px">' + org.map(o => '<option value="' + esc(o.ahli_id) + '">' + esc((o.nama || '') + ' · ' + o.ahli_id + (o.baru ? ' (baru)' : o.nilai != null ? ' · nilai ' + d2(o.nilai) : '')) + '</option>').join('') + '</select>' +
+    '<label class="dim" for="fa">Amaun (USD) — yang masuk / keluar MT5</label><input id="fa" type="number" inputmode="decimal" step="0.01" min="0">' +
+    '<label class="dim" for="fk">No. akaun MT5</label><input id="fk" type="number" inputmode="numeric" value="' + esc(String(akDef)) + '"' + (k ? ' readonly' : '') + '>' +
+    '<label class="dim" for="fe">Equity akaun SEBELUM duit ini ' + (jenis === 'DEPOSIT' ? 'masuk' : 'keluar') + '</label><input id="fe" type="number" inputmode="decimal" step="0.01" min="0">' +
+    '<div class="dim" id="fen" style="font-size:11px;margin:-8px 0 10px"></div>' +
+    '<label class="dim" for="ft">Masa (ikut history MT5)</label><input id="ft" type="datetime-local" value="' + now + '">' +
+    '<label class="dim" for="fn">Nota (pilihan)</label><input id="fn" maxlength="200">' +
+    '<div class="r" id="fm" style="min-height:18px;font-size:12px"></div>' +
+    '<div class="row"><button id="tidak" type="button">BATAL</button><button id="ya" type="button" style="border-color:var(--c);color:var(--c)">SEMAK</button></div></div></div>';
+  let ubahE = false;
+  const isiE = () => {
+    if (ubahE) return;
+    const eq = eqAkaun($('#fk').value), am = Number($('#fa').value) || 0, ada = A.some(x => String(x.akaun) === String($('#fk').value) && x.jum_unit > 0);
+    if (!ada && jenis === 'DEPOSIT') { $('#fe').value = '0'; $('#fen').textContent = 'Deposit pertama akaun ini: harga unit = 1.0000 (equity tak dipakai).'; return; }
+    if (eq == null) { $('#fe').value = ''; $('#fen').textContent = 'Tiada data equity akaun ini dari PC - isi sendiri.'; return; }
+    $('#fe').value = Math.max(0, jenis === 'DEPOSIT' ? eq - am : eq + am).toFixed(2);
+    $('#fen').textContent = 'Auto: equity sekarang ' + eq.toFixed(2) + (jenis === 'DEPOSIT' ? ' − ' : ' + ') + am.toFixed(2) + ' (anggap duit dah ' + (jenis === 'DEPOSIT' ? 'masuk' : 'keluar') + ' MT5). Ubah jika belum.';
+  };
+  isiE();
+  $('#fa').oninput = isiE; $('#fk').oninput = isiE; $('#fe').oninput = () => { ubahE = true; };
+  $('#ovx').onclick = tutupOv; $('#tidak').onclick = tutupOv; $('#ovbg').onclick = e => { if (e.target.id === 'ovbg') tutupOv(); };
+  let sah2 = false;
+  $('#ya').onclick = async () => {
+    const am = Number($('#fa').value), eq = $('#fe').value === '' ? NaN : Number($('#fe').value), akn = Number($('#fk').value), t = $('#ft').value;
+    if (!(am > 0)) return void ($('#fm').textContent = 'Isi amaun lebih dari 0');
+    if (!(eq >= 0)) return void ($('#fm').textContent = 'Isi equity sebelum');
+    if (!(akn > 0)) return void ($('#fm').textContent = 'Isi no. akaun MT5');
+    if (!t) return void ($('#fm').textContent = 'Isi masa');
+    const sel = $('#fo'), nm = sel.options[sel.selectedIndex].text;
+    if (!sah2) { sah2 = true; $('#fm').className = 'a'; $('#fm').innerHTML = 'Sahkan: <b>' + esc(jenis) + ' ' + d2(am) + '</b> · ' + esc(nm) + ' · akaun ' + akn + ' · equity sebelum ' + d2(eq) + ' · ' + esc(t.replace('T', ' ')) + (jenis === 'WITHDRAW' ? '<br>Fee 50-50 atas untung baru diselesaikan dulu.' : ''); $('#ya').textContent = 'YA, REKOD'; return; }
+    $('#ya').disabled = true; $('#ya').textContent = 'menghantar…';
+    try {
+      const r = await rpc('admin_pelabur_aliran', { p_token: TOKEN, p_ahli: sel.value, p_jenis: jenis, p_amaun: am, p_equity_sebelum: eq, p_akaun: akn, p_masa: new Date(t).toISOString(), p_nota: $('#fn').value.trim() || null });
+      if (!r || !r.ok) { $('#ya').disabled = false; $('#ya').textContent = 'YA, REKOD'; $('#fm').className = 'r'; $('#fm').textContent = (r && r.msg) || 'gagal'; return; }
+      alert0('Direkod: ' + jenis + ' ' + d2(am) + ' · harga unit ' + Number(r.harga).toFixed(4) + (r.fee > 0 ? ' · fee ' + d2(r.fee) : '')); muat();
+    } catch (e) { $('#ya').disabled = false; $('#ya').textContent = 'YA, REKOD'; $('#fm').className = 'r'; $('#fm').textContent = e.code === 404 ? 'Jalankan UI\\supabase\\21_pelabur.sql dulu' : e.message; }
+  };
+}
+function pbMinggu(ak) {
+  const k = ((PBA && PBA.akaun) || []).find(x => String(x.akaun) === String(ak)); if (!k) return;
+  const O = (k.orang || []).filter(o => o.jenis === 'PELABUR'), tot = O.reduce((s, o) => s + (o.fee_tunggak || 0), 0);
+  const halang = k.equity == null ? 'Tiada data PC akaun ini.' : k.posisi > 0 ? 'Masih ada ' + k.posisi + ' posisi terbuka - tunggu 0 posisi.' : k.umur_s > 300 ? 'Data PC lama - buka app PC dulu.' : '';
+  $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:460px;margin-top:10vh"><b class="c" style="letter-spacing:1px">TUTUP MINGGU · AKAUN ' + esc(String(ak)) + '</b>' +
+    '<div class="dim" style="font-size:11px;margin:6px 0">Equity ' + d2(k.equity) + '. Fee 50-50 atas nilai melepasi HWM (anggaran, server kira semula):</div>' +
+    O.map(o => '<div class="row" style="font-size:12px"><span>' + esc(o.nama || o.ahli_id) + ' · nilai ' + d2(o.nilai) + '</span><span>' + (o.kurang_hwm > 0 ? '<span class="a">fee 0 (kurang ' + d2(o.kurang_hwm) + ')</span>' : 'fee ' + d2(o.fee_tunggak)) + '</span></div>').join('') +
+    '<div class="row" style="font-weight:700;margin-top:6px"><span>FEE KAU</span><span class="g">' + d2(tot) + '</span></div>' +
+    (halang ? '<div class="r" style="font-size:12px;margin-top:8px">' + esc(halang) + '</div>' : '<div class="a" style="font-size:11px;margin:8px 0;line-height:1.5">⚠ Pastikan SEMUA deposit / withdraw dalam history MT5 sudah direkod di sini dulu — jika tidak, duit baru dikira sebagai untung. HWM naik bagi yang kena fee. Tak boleh tutup lagi dalam 12 jam.</div>') +
+    '<div class="row" style="margin-top:8px"><button id="tidak" type="button">BATAL</button>' + (halang ? '' : '<button id="ya" type="button" style="border-color:var(--c);color:var(--c)">YA, TUTUP MINGGU</button>') + '</div></div></div>';
+  $('#tidak').onclick = tutupOv; $('#ovbg').onclick = e => { if (e.target.id === 'ovbg') tutupOv(); };
+  if (halang) return;
+  $('#ya').onclick = async () => {
+    $('#ya').disabled = true; $('#ya').textContent = 'menghantar…';
+    try {
+      const r = await rpc('admin_pelabur_minggu', { p_token: TOKEN, p_akaun: Number(ak) });
+      if (!r || !r.ok) return alert0((r && r.msg) || 'gagal');
+      alert0('Minggu ditutup. ' + (r.senarai || []).map(x => (x.nama || x.ahli_id) + ': untung ' + sd(x.untung) + ', fee ' + d2(x.fee)).join(' · ')); muat();
+    } catch (e) { alert0(e.message); }
+  };
+}
+
 // ---------- LUKIS & MUAT ----------
 function aknHtml() {   // v1.3: pilih akaun USD / USC (hanya bila MT5 kedua ada)
   const x = (P && P.data) || {};
@@ -275,11 +441,14 @@ function aknHtml() {   // v1.3: pilih akaun USD / USC (hanya bila MT5 kedua ada)
     '<button type="button" role="tab" aria-selected="' + (AKN === k) + '" data-akn="' + k + '" class="' + (AKN === k ? 'on' : '') + '" style="flex:1;min-height:42px;font-size:13px;font-weight:700">COMMAND CENTER (' + esc(t) + ')<div style="font-size:10px;font-weight:400" class="dim">' + esc((a || {}).login || '') + '</div></button>').join('') + '</div>';
 }
 function lukis() {
+  if (PERANAN === 'PELABUR') return lukisPelabur();   // v1.9
   const adm = PERANAN === 'ADMIN', pem = PERANAN === 'PEMERHATI';
   if (AKN === 'c' && !((P && P.data) || {}).kedua) AKN = 'u';
-  $('#app').innerHTML = aknHtml() + akaunHtml() + beritaHtml() + eaHtml() + posHtml() + (adm ? kesHtml() : pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : 'Pantau sahaja') + ' · data PC setiap 60 s' + (adm ? ' · client setiap 5 min' : '') + ' · auto muat ' + SEGAR_S + ' s</div>';
+  $('#app').innerHTML = aknHtml() + akaunHtml() + beritaHtml() + eaHtml() + posHtml() + (adm ? pelaburAdminHtml() : '') + (adm ? kesHtml() : pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : 'Pantau sahaja') + ' · data PC setiap 60 s' + (adm ? ' · client setiap 5 min' : '') + ' · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
+  document.querySelectorAll('.pbb').forEach(b => b.onclick = () => pbBorang(b.dataset.j, b.dataset.ak));   // v1.9 PELABUR
+  document.querySelectorAll('.pbm').forEach(b => b.onclick = () => pbMinggu(b.dataset.ak));
   document.querySelectorAll('[data-ea]').forEach(el => { const f = () => plPanel('h', el.dataset.ea); el.onclick = f; el.onkeydown = e => { if (e.key === 'Enter') f(); }; });   // v1.5
   const a = $('#akaun'); if (a) { a.onclick = () => plPanel('h', null); a.onkeydown = e => { if (e.key === 'Enter') plPanel('h'); }; }
   document.querySelectorAll('.k').forEach(el => { const t = () => { const i = el.dataset.i; buka.has(i) ? buka.delete(i) : buka.add(i); lukis(); }; el.onclick = t; el.onkeydown = e => { if (e.key === 'Enter') t(); }; });
@@ -294,9 +463,11 @@ async function muat() {
   if (!TOKEN) return loginView();
   $('#bOut').hidden = false; $('#bRef').hidden = false;
   if (!P && !K) $('#app').innerHTML = '<div class="card dim">memuat...</div>';
+  if (PERANAN === 'PELABUR') return muatPelabur();   // v1.9: bahagian sendiri sahaja (SQL 21)
   if (PERANAN === 'PEMERHATI') return muatClient('pemerhati_pantau');   // v1.8: data PC ADMIN, tengok sahaja (SQL 20)
   if (PERANAN !== 'ADMIN') return muatClient();
-  const [rp, rk, rr] = await Promise.allSettled([rpc('admin_pantau', { p_token: TOKEN }), rpc('admin_kesihatan', { p_token: TOKEN }), rpc('perintah_senarai', { p_token: TOKEN })]);
+  const [rp, rk, rr, rb] = await Promise.allSettled([rpc('admin_pantau', { p_token: TOKEN }), rpc('admin_kesihatan', { p_token: TOKEN }), rpc('perintah_senarai', { p_token: TOKEN }), rpc('admin_pelabur', { p_token: TOKEN })]);
+  if (rb.status === 'fulfilled' && rb.value && rb.value.ok) { PBA = rb.value; PBA404 = false; } else if (rb.status === 'rejected' && rb.reason && rb.reason.code === 404) PBA404 = true;   // v1.9
   const sesi = v => v.status === 'fulfilled' && v.value && v.value.ok === false && /sesi|admin/i.test(v.value.msg || '');
   if (sesi(rk)) { TOKEN = null; ls.del('jp_token'); P = K = null; return loginView(rk.value.msg); }
   if (rp.status === 'fulfilled' && rp.value && rp.value.ok) { P = rp.value; ralatP = null; }
@@ -321,7 +492,7 @@ async function muatClient(fn) {   // v1.2: client = akaun sendiri sahaja (SQL 17
   clearTimeout(timer); timer = setTimeout(muat, SEGAR_S * 1000);
 }
 $('#bRef').onclick = () => muat();
-$('#bOut').onclick = async () => { try { if (TOKEN) await rpc('log_keluar', { p_token: TOKEN }); } catch (e) {} TOKEN = null; P = K = SAYA = PRS = null; ls.del('jp_token'); ls.del('jp_peranan'); clearTimeout(timer); tutupOv(); loginView(); };
+$('#bOut').onclick = async () => { try { if (TOKEN) await rpc('log_keluar', { p_token: TOKEN }); } catch (e) {} TOKEN = null; P = K = SAYA = PRS = PB = PBA = null; ls.del('jp_token'); ls.del('jp_peranan'); clearTimeout(timer); tutupOv(); loginView(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN && Date.now() - tAmbil > 15000) muat(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 muat();
