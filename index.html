@@ -44,6 +44,8 @@ input{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid va
 <div id="ov"></div>
 <script>
 const URL_SB = "https://zggyxogijbthjmxulavv.supabase.co", KEY = "sb_publishable_lewTn_a8rhi6GYqhonkFpw_GizqeaNO", SEGAR_S = 30;
+// v1.10 (Jack 26 Nov 15:35): Jack Pantau fokus AKAUN REAL sahaja - tiada tab CC demo, tiada KESIHATAN CLIENT.
+const AKAUN_REAL = '1150270653';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
@@ -251,7 +253,7 @@ async function hantarTutup(id, nama, paksa) {
     PR[id] = { id: q.id || '?', status: 'BARU', nota: 'dihantar · app PC ambil dalam ~1 min' }; lukis();
   } catch (e) { alert0('Gagal hantar: ' + e.message); }
 }
-function alert0(m) { $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:420px;margin-top:20vh"><div class="r">' + esc(m) + '</div><button id="tidak" type="button" style="margin-top:10px">OK</button></div></div>'; $('#tidak').onclick = tutupOv; }
+function alert0(m, ok) { $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:420px;margin-top:20vh"><div class="' + (ok ? 'g' : 'r') + '">' + esc(m) + '</div><button id="tidak" type="button" style="margin-top:10px">OK</button></div></div>'; $('#tidak').onclick = tutupOv; }
 
 // ---------- CLIENT: PC SAYA (TUTUP PC ke PC sendiri, SQL 17) ----------
 function pcSayaHtml() {
@@ -406,7 +408,7 @@ function pbBorang(jenis, ak) {
     try {
       const r = await rpc('admin_pelabur_aliran', { p_token: TOKEN, p_ahli: sel.value, p_jenis: jenis, p_amaun: am, p_equity_sebelum: eq, p_akaun: akn, p_masa: new Date(t).toISOString(), p_nota: $('#fn').value.trim() || null });
       if (!r || !r.ok) { $('#ya').disabled = false; $('#ya').textContent = 'YA, REKOD'; $('#fm').className = 'r'; $('#fm').textContent = (r && r.msg) || 'gagal'; return; }
-      alert0('Direkod: ' + jenis + ' ' + d2(am) + ' · harga unit ' + Number(r.harga).toFixed(4) + (r.fee > 0 ? ' · fee ' + d2(r.fee) : '')); muat();
+      alert0('Direkod: ' + jenis + ' ' + d2(am) + ' · harga unit ' + Number(r.harga).toFixed(4) + (r.fee > 0 ? ' · fee ' + d2(r.fee) : ''), true); muat();
     } catch (e) { $('#ya').disabled = false; $('#ya').textContent = 'YA, REKOD'; $('#fm').className = 'r'; $('#fm').textContent = e.code === 404 ? 'Jalankan UI\\supabase\\21_pelabur.sql dulu' : e.message; }
   };
 }
@@ -427,7 +429,7 @@ function pbMinggu(ak) {
     try {
       const r = await rpc('admin_pelabur_minggu', { p_token: TOKEN, p_akaun: Number(ak) });
       if (!r || !r.ok) return alert0((r && r.msg) || 'gagal');
-      alert0('Minggu ditutup. ' + (r.senarai || []).map(x => (x.nama || x.ahli_id) + ': untung ' + sd(x.untung) + ', fee ' + d2(x.fee)).join(' · ')); muat();
+      alert0('Minggu ditutup. ' + (r.senarai || []).map(x => (x.nama || x.ahli_id) + ': untung ' + sd(x.untung) + ', fee ' + d2(x.fee)).join(' · '), true); muat();
     } catch (e) { alert0(e.message); }
   };
 }
@@ -443,8 +445,12 @@ function aknHtml() {   // v1.3: pilih akaun USD / USC (hanya bila MT5 kedua ada)
 function lukis() {
   if (PERANAN === 'PELABUR') return lukisPelabur();   // v1.9
   const adm = PERANAN === 'ADMIN', pem = PERANAN === 'PEMERHATI';
-  if (AKN === 'c' && !((P && P.data) || {}).kedua) AKN = 'u';
-  $('#app').innerHTML = aknHtml() + akaunHtml() + beritaHtml() + eaHtml() + posHtml() + (adm ? pelaburAdminHtml() : '') + (adm ? kesHtml() : pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : 'Pantau sahaja') + ' · data PC setiap 60 s' + (adm ? ' · client setiap 5 min' : '') + ' · auto muat ' + SEGAR_S + ' s</div>';
+  const x0 = (P && P.data) || {}, lg = d => String(((d || {}).akaun || {}).login || '');   // v1.10: pilih akaun REAL sahaja
+  if (!adm && !pem) { if (AKN === 'c' && !x0.kedua) AKN = 'u'; }   // CLIENT: akaun sendiri, kekal macam dulu (+ tab USD/USC)
+  const ada = !adm && !pem ? AKN : lg(x0.kedua) === AKAUN_REAL ? 'c' : lg(x0) === AKAUN_REAL ? 'u' : null;
+  if (ada) AKN = ada;
+  const tiada = (adm || pem) && P && P.data && !ada ? '<div class="card a">Akaun real ' + AKAUN_REAL + ' tiada dalam data PC. Pastikan MT5 akaun real terbuka di PC dan app PC berjalan.</div>' : '';
+  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
   document.querySelectorAll('.pbb').forEach(b => b.onclick = () => pbBorang(b.dataset.j, b.dataset.ak));   // v1.9 PELABUR
