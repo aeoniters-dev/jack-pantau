@@ -277,6 +277,9 @@ const sd = v => v == null ? '-' : (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Mat
 const pct = v => v == null ? '' : ' (' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Number(v)).toFixed(1) + '%)';
 const tkh = s => { if (!s) return '-'; const d = new Date(s); return d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit', hour12: false }); };
 const JL = { DEPOSIT: 'DEPOSIT', WITHDRAW: 'WITHDRAW', FEE_KELUAR: 'FEE', FEE_MASUK: 'FEE MASUK', MINGGU: 'TUTUP MINGGU' };
+const bersih = s => Math.max(0, (s.nilai || 0) - (s.fee_tunggak || 0));                       // v1.11: nilai selepas fee belum dibayar
+const plB = s => s.pl == null ? null : Number(s.pl) - (s.fee_tunggak || 0);
+const pctB = s => !(s.fee_tunggak > 0) ? s.pl_pct : s.deposit > 0 && s.pl != null ? Math.round(plB(s) / s.deposit * 1000) / 10 : null;
 function feeBaris(s) {   // baris fee 50-50 untuk seorang pelabur
   if (s.kurang_hwm > 0) return '<span class="a">belum lepas modal · perlu ' + sd(s.kurang_hwm) + ' lagi</span>';
   return s.fee_tunggak > 0 ? '<span>' + d2(s.fee_tunggak) + ' <span class="dim">(dikira TUTUP MINGGU)</span></span>' : '<span class="dim">$0.00</span>';
@@ -297,13 +300,15 @@ function lukisPelabur() {
   else {
     const lewat = R.umur_s == null || R.umur_s > 180, bh = s.bahagian || 0;
     h += '<div class="card"><div class="row"><span class="c" style="letter-spacing:2px;font-weight:700">PELABUR</span><span class="dim" style="font-size:11px">' + esc(nm) + ' · ' + esc(String(s.akaun || '')) + '</span></div>' +
-      '<div class="big" style="margin:4px 0">' + (s.ada_data ? d2(s.nilai) : '-') + ' <span style="font-size:14px">USD</span></div>' +
+      // v1.11 (Jack 26 Nov 16:23): nombor besar = nilai BERSIH (selepas fee 50-50 belum dibayar) = boleh withdraw
+      '<div class="big" style="margin:4px 0">' + (s.ada_data ? d2(bersih(s)) : '-') + ' <span style="font-size:14px">USD</span></div>' +
+      (s.fee_tunggak > 0 ? '<div class="row dim" style="font-size:11px"><span>sebelum fee ' + d2(s.nilai) + '</span><span>fee 50-50 ' + d2(s.fee_tunggak) + ' (dikira TUTUP MINGGU)</span></div>' : '') +
       '<div class="row"><span class="dim">MODAL</span><span>' + d2(s.deposit) + '</span></div>' +
       (s.withdraw > 0 ? '<div class="row"><span class="dim">SUDAH WITHDRAW</span><span>' + d2(s.withdraw) + '</span></div>' : '') +
-      '<div class="row"><span class="dim">JUMLAH P/L</span><span class="' + kc(s.pl) + '" style="font-weight:700">' + sd(s.pl) + pct(s.pl_pct) + '</span></div>' +
-      '<div class="row"><span class="dim">FEE 50-50</span>' + feeBaris(s) + '</div>' +
+      '<div class="row"><span class="dim">JUMLAH P/L</span><span class="' + kc(plB(s)) + '" style="font-weight:700">' + sd(plB(s)) + pct(pctB(s)) + '</span></div>' +
+      (s.kurang_hwm > 0 ? '<div class="row"><span class="dim">FEE 50-50</span>' + feeBaris(s) + '</div>' : '') +
       '<div class="row"><span class="dim">FEE SUDAH DIBAYAR</span><span>' + d2(s.fee) + '</span></div>' +
-      '<div class="row"><span class="dim">BOLEH WITHDRAW</span><span class="g">' + d2(Math.max(0, (s.nilai || 0) - (s.fee_tunggak || 0))) + '</span></div>' +
+      '<div class="row"><span class="dim">BOLEH WITHDRAW</span><span class="g">' + d2(bersih(s)) + '</span></div>' +
       '<div class="row" style="font-size:11px;margin-top:4px"><span class="' + (lewat ? 'a' : 'dd') + '">data PC: ' + ago(R.umur_s == null ? null : R.umur_s / 60) + (lewat ? ' ⚠ nilai mungkin lama' : '') + '</span><span class="dim">bahagian akaun ' + (bh * 100).toFixed(1) + '%</span></div></div>';
     const Ps = R.posisi || [];
     if (Ps.length) {
@@ -312,16 +317,17 @@ function lukisPelabur() {
         '<div class="row dim" style="font-size:11px"><span>akaun ' + sd(p.pl) + '</span><span>' + (p.pips == null ? '' : (p.pips > 0 ? '+' : '') + Number(p.pips).toFixed(1) + 'p') + '</span></div></div>').join('') +
         '<div class="row" style="margin-top:8px;font-weight:700"><span class="c">JUMLAH (terapung)</span><span class="' + kc(j) + '">' + sd(j * bh) + '</span></div></div>';
     }
-    const T = R.trade || [];
+    // v1.11 (Jack 26 Nov 16:21): bahagian setiap trade = % pelabur PADA MASA TRADE TUTUP (SQL 22, elemen ke-12). Trade sebelum deposit (0%) disorok.
+    const T = (R.trade || []).filter(r => r[11] == null || Number(r[11]) > 0);
     let jb = 0, ja = 0, rows = '';
     T.forEach(r => {
-      const [hr, tin, tout, ea, arah, lot, en, tu, pips, pl, sebab] = r; jb += (pl || 0) * bh; ja += pl || 0;
-      rows += '<div class="tr"><div class="row"><span>' + esc(hr || '') + ' · ' + esc(tin || '-') + '→' + esc(tout) + ' <b>' + esc(ea || '-') + '</b> <span class="' + (arah === 'BUY' ? 'g' : 'r') + '">' + esc(arah) + '</span></span><b class="' + kc(pl) + '">' + sd((pl || 0) * bh) + '</b></div>' +
-        '<div class="row dim" style="font-size:11px"><span>akaun ' + sd(pl) + ' · ' + (lot != null ? Number(lot).toFixed(2) : '') + '</span><span><span class="' + kc(pips) + '">' + (pips == null ? '' : (pips > 0 ? '+' : '') + Number(pips).toFixed(1) + 'p') + '</span> · ' + esc(sebab || '') + '</span></div></div>';
+      const [hr, tin, tout, ea, arah, lot, en, tu, pips, pl, sebab] = r, b1 = r[11] == null ? bh : Number(r[11]); jb += (pl || 0) * b1; ja += pl || 0;
+      rows += '<div class="tr"><div class="row"><span>' + esc(hr || '') + ' · ' + esc(tin || '-') + '→' + esc(tout) + ' <b>' + esc(ea || '-') + '</b> <span class="' + (arah === 'BUY' ? 'g' : 'r') + '">' + esc(arah) + '</span></span><b class="' + kc(pl) + '">' + sd((pl || 0) * b1) + '</b></div>' +
+        '<div class="row dim" style="font-size:11px"><span>akaun ' + sd(pl) + ' · ' + (lot != null ? Number(lot).toFixed(2) : '') + (Math.abs(b1 - bh) > 0.0005 ? ' · ' + (b1 * 100).toFixed(1) + '%' : '') + '</span><span><span class="' + kc(pips) + '">' + (pips == null ? '' : (pips > 0 ? '+' : '') + Number(pips).toFixed(1) + 'p') + '</span> · ' + esc(sebab || '') + '</span></div></div>';
     });
     h += '<div class="h"><span>TRADE MINGGU INI</span><span class="dim">' + (R.label_m ? 'mula ' + esc(R.label_m) + ' · ' : '') + 'bahagian kau ' + (bh * 100).toFixed(1) + '%</span></div><div class="card">' +
       (T.length ? rows + '<div class="row" style="margin-top:8px;font-weight:700"><span>JUMLAH · ' + T.length + ' trade <span class="dim" style="font-weight:400">(akaun ' + sd(ja) + ')</span></span><span class="' + kc(jb) + '">' + sd(jb) + '</span></div>' +
-        '<div class="dim" style="font-size:11px;margin-top:4px">Bahagian ikut % semasa. Fee 50-50 dikira pada jumlah minggu (TUTUP MINGGU), bukan setiap trade.</div>' : '<div class="dim">Tiada trade tutup minggu ini.</div>') + '</div>';
+        '<div class="dim" style="font-size:11px;margin-top:4px">Bahagian ikut % kau pada masa trade tutup. Trade sebelum kau deposit tidak ditunjuk. Fee 50-50 dikira pada jumlah minggu (TUTUP MINGGU), bukan setiap trade.</div>' : '<div class="dim">Tiada trade tutup minggu ini (sejak kau deposit).</div>') + '</div>';
     h += '<div class="h"><span>SEJARAH</span><span class="dim">deposit · withdraw · minggu</span></div><div class="card">' + aliranHtml(R.aliran, false) + '</div>';
   }
   $('#app').innerHTML = h + '<div class="foot">PELABUR · tengok sahaja (' + esc((R.ahli && R.ahli.id) || '') + ') · auto muat ' + SEGAR_S + ' s</div>';
@@ -349,10 +355,10 @@ function pelaburAdminHtml() {
     const lewat = k.umur_s == null || k.umur_s > 300;
     h += '<div class="card"><div class="row"><span class="c" style="font-weight:700">AKAUN ' + esc(String(k.akaun)) + '</span><span class="dim" style="font-size:11px">' + (k.equity == null ? '<span class="a">tiada data PC</span>' : 'equity ' + d2(k.equity) + ' · ' + k.posisi + ' posisi') + '</span></div>' +
       '<div class="row dim" style="font-size:11px"><span>harga unit ' + (k.harga != null ? Number(k.harga).toFixed(4) : '-') + ' · tutup minggu terakhir ' + (k.minggu_akhir ? tkh(k.minggu_akhir) : 'belum') + '</span><span class="' + (lewat ? 'a' : 'dd') + '">' + ago(k.umur_s == null ? null : k.umur_s / 60) + '</span></div>' +
-      (k.orang || []).map(o => '<div class="tr"><div class="row"><span><b>' + esc(o.nama || o.ahli_id) + '</b> <span class="dd">' + esc(o.ahli_id) + (o.jenis === 'PENGURUS' ? ' · FEE KAU' : '') + ' · ' + (o.bahagian * 100).toFixed(1) + '%</span></span><b>' + d2(o.nilai) + '</b></div>' +
+      (k.orang || []).map(o => '<div class="tr"><div class="row"><span><b>' + esc(o.nama || o.ahli_id) + '</b> <span class="dd">' + esc(o.ahli_id) + (o.jenis === 'PENGURUS' ? ' · FEE KAU' : '') + ' · ' + (o.bahagian * 100).toFixed(1) + '%</span></span><b>' + d2(o.jenis === 'PENGURUS' ? o.nilai : bersih(o)) + '</b></div>' +
         (o.jenis === 'PENGURUS' ? '<div class="row dim" style="font-size:11px"><span>fee terkumpul dalam akaun (belum withdraw)</span><span></span></div>'
-          : '<div class="row" style="font-size:11px"><span class="dim">modal ' + d2(o.deposit) + (o.withdraw > 0 ? ' · wd ' + d2(o.withdraw) : '') + ' · P/L <span class="' + kc(o.pl) + '">' + sd(o.pl) + pct(o.pl_pct) + '</span></span><span>fee: ' + feeBaris(o) + '</span></div>' +
-            '<div class="row dim" style="font-size:11px"><span>HWM ' + d2(o.hwm) + '</span><span>fee sudah diambil ' + d2(o.fee) + '</span></div>') + '</div>').join('') +
+          : '<div class="row" style="font-size:11px"><span class="dim">modal ' + d2(o.deposit) + (o.withdraw > 0 ? ' · wd ' + d2(o.withdraw) : '') + ' · P/L bersih <span class="' + kc(plB(o)) + '">' + sd(plB(o)) + pct(pctB(o)) + '</span></span><span>fee kau: ' + feeBaris(o) + '</span></div>' +
+            '<div class="row dim" style="font-size:11px"><span>HWM ' + d2(o.hwm) + (o.fee_tunggak > 0 ? ' · sebelum fee ' + d2(o.nilai) : '') + '</span><span>fee sudah diambil ' + d2(o.fee) + '</span></div>') + '</div>').join('') +
       '<div class="row" style="margin-top:10px;gap:6px"><button type="button" class="pbb" data-j="DEPOSIT" data-ak="' + k.akaun + '" style="flex:1;border-color:var(--g);color:var(--g)">+ DEPOSIT</button><button type="button" class="pbb btn-a" data-j="WITHDRAW" data-ak="' + k.akaun + '" style="flex:1">− WITHDRAW</button><button type="button" class="pbm" data-ak="' + k.akaun + '" style="flex:1;border-color:var(--c);color:var(--c)">TUTUP MINGGU</button></div></div>';
   });
   if (!A.length) h += '<div class="card"><div class="dim" style="font-size:12px">' + C.length + ' ID pelabur belum ada deposit.</div><button type="button" class="pbb" data-j="DEPOSIT" style="margin-top:8px;width:100%;border-color:var(--g);color:var(--g)">+ DEPOSIT PERTAMA</button></div>';
