@@ -138,6 +138,19 @@ function plPanel(tab, ea) {
 }
 function tutupOv() { $('#ov').innerHTML = ''; plTab = null; plEA = null; }
 // ---------- 3. EXPERT ADVISORS ----------
+// v1.12 (Jack 1 Dis): baris peringkat setup dari app PC v0.3.110 (fx: fasa / txt / tutup UTC / tutup_tf / info SAR H4) + countdown
+function cdP(t, tf) {
+  const s = Math.round(+t - Date.now() / 1000);
+  if (!(s > 0) || s > 86400) return '';
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), d = s % 60, p = n => String(n).padStart(2, '0');
+  return '⏱ ' + (tf ? tf + ' ' : '') + (h ? h + ':' + p(m) : m) + ':' + p(d);
+}
+function fxP(fx) {
+  return '<div class="a" style="font-size:11px;margin-top:3px;line-height:1.4"><b style="background:var(--a);color:#071016;border-radius:3px;padding:0 4px;margin-right:4px">' + esc(String(fx.fasa ?? '?')) + '</b>' + esc(fx.txt || '') +
+    (fx.tutup ? ' <span class="c cdp" data-t="' + (+fx.tutup) + '" data-tf="' + esc(fx.tutup_tf || '') + '" style="white-space:nowrap">' + cdP(fx.tutup, fx.tutup_tf) + '</span>' : '') + '</div>' +
+    (fx.info ? '<div class="dim" style="font-size:11px;line-height:1.4">' + esc(fx.info) + '</div>' : '');
+}
+setInterval(() => document.querySelectorAll('.cdp').forEach(el => { el.textContent = cdP(el.dataset.t, el.dataset.tf); }), 1000);
 function eaHtml() {
   const d = D(), E = (d.ea || []).filter(e => !e.off || e.posisi > 0);   // v1.3: EA OFF disorok (kekal selagi ada posisi)
   if (!E.length) return '';
@@ -145,8 +158,8 @@ function eaHtml() {
   return '<div class="h"><span>EXPERT ADVISORS</span><span class="dim">' + n + ' / ' + E.length + ' ada posisi</span></div><div class="eag">' + E.map(e => {
     const slot = e.used == null ? null : e.mx != null ? e.baki > 0 : e.st !== 'END', run = slot === false && e.posisi > 0;
     const sc = e.off ? 'var(--r)' : slot == null ? 'var(--t)' : slot ? 'var(--g)' : run ? 'var(--a)' : 'var(--r)';   // v1.3: OFF = merah
-    const st = e.posisi > 0 ? '<span class="c">● IN TRADE · ' + e.posisi + ' · ' + sgM(e.floating) + sp(e.fpips) + '</span>'
-      : e.st === 'WAIT' ? '<span class="g" style="font-weight:700">○ WAITING SETUP</span>' + (e.why ? '<span class="dim"> · ' + esc(e.why) + '</span>' : '')
+    const st = e.posisi > 0 ? '<span class="c">● IN TRADE · ' + e.posisi + ' · ' + sgM(e.floating) + sp(e.fpips) + '</span>' + (e.fx ? fxP(e.fx) : '')
+      : e.st === 'WAIT' ? '<span class="g" style="font-weight:700">○ WAITING SETUP</span>' + (e.fx ? fxP(e.fx) : e.why ? '<span class="dim"> · ' + esc(e.why) + '</span>' : '')   // v1.12: + peringkat setup (fx)
       : e.st === 'END' ? '<span class="dd">■ END' + (e.why ? ' · ' + esc(e.why) : '') + '</span>' : '<span class="dd">○ tiada posisi</span>';
     const jb = e.magic === 202610 && d.jbo ? (d.jbo.auto === false ? '<span class="r" style="font-weight:700">⚠ AUTO OFF</span>' : d.jbo.auto ? '<span class="g">AUTO ON · lot ' + (d.jbo.lot != null ? (+d.jbo.lot).toFixed(2) : '?') + '</span>' : '') : '';
     return '<div class="ea" data-ea="' + esc(e.nama) + '" role="button" tabindex="0" style="cursor:pointer"><span class="tag" style="border-color:' + sc + ';color:' + sc + '">' + esc(e.nama) + '</span><span class="dd" style="font-size:10px">' + esc(e.ver || '?') + ' · ' + esc(e.tf || '?') + ' · #' + e.magic + '</span>' +
