@@ -164,8 +164,10 @@ function eaStHtml() {
 function eaHtml() {
   const d = D(), E = (d.ea || []).filter(e => !e.off || e.posisi > 0 || telOff(e));   // v1.3: EA OFF disorok (kekal selagi ada posisi) · v1.13: + OFF dari telefon
   if (!E.length) return '';
-  const n = E.filter(e => e.posisi > 0).length, ON = E.filter(e => !e.off), bo = eaBoleh();
-  const sa = bo && ON.length ? '<button type="button" class="eab" data-j="OFF" data-m="' + ON.map(e => e.magic).join(',') + '" style="border-color:var(--r);color:var(--r);font-weight:700;min-height:32px;padding:2px 10px;font-size:11px">⏸ STOP ALL (' + ON.length + ')</button>' : '';
+  const n = E.filter(e => e.posisi > 0).length, ON = E.filter(e => !e.off), TO = E.filter(telOff), bo = eaBoleh();   // v1.14: + ON ENTRY ALL
+  const bst = 'font-weight:700;min-height:32px;padding:2px 10px;font-size:11px;margin-left:4px';
+  const sa = (bo && ON.length ? '<button type="button" class="eab" data-j="OFF" data-m="' + ON.map(e => e.magic).join(',') + '" style="border-color:var(--r);color:var(--r);' + bst + '">⏸ STOP ENTRY ALL (' + ON.length + ')</button>' : '') +
+    (TO.length ? '<button type="button" class="eab" data-j="ON" data-m="' + TO.map(e => e.magic).join(',') + '" style="border-color:var(--g);color:var(--g);' + bst + '">▶ ON ENTRY ALL (' + TO.length + ')</button>' : '');
   return '<div class="h"><span>EXPERT ADVISORS</span><span class="dim">' + n + ' / ' + E.length + ' ada posisi ' + sa + '</span></div>' + eaStHtml() + '<div class="eag">' + E.map(e => {
     const slot = e.used == null ? null : e.mx != null ? e.baki > 0 : e.st !== 'END', run = slot === false && e.posisi > 0;
     const sc = e.off ? 'var(--r)' : slot == null ? 'var(--t)' : slot ? 'var(--g)' : run ? 'var(--a)' : 'var(--r)';   // v1.3: OFF = merah
@@ -177,9 +179,9 @@ function eaHtml() {
       '<div class="row"><span class="dim">P/L</span><span class="' + kc(e.pl) + '">' + sgM(e.pl) + '</span></div>' + (e.tutup ? '<div class="row dd" style="font-size:10px;justify-content:flex-end">' + sp(e.pips) + '</div>' : '') +
       '<div class="row"><span class="dim">TUTUP</span><span>' + (e.tutup ?? 0) + '</span></div>' +
       (e.used != null ? '<div class="row"><span class="dim">SLOT</span><span class="' + (e.mx == null ? 'dim' : e.baki > 0 ? 'g' : 'r') + '">' + (e.mx == null ? e.used + ' · tiada had' : e.used + '/' + e.mx + ' · ' + (e.baki > 0 ? 'baki ' + e.baki : 'PENUH')) + '</span></div>' : '') +
-      '<div class="c" style="font-size:10px;text-align:right">tekan: laporan ▸</div>' + (jb ? '<div style="font-size:11px">' + jb + '</div>' : '') + (e.off ? '<div class="r" style="font-size:11px;font-weight:700">⏸ OFF · tiada entry baru</div>' : '') + '<div style="font-size:11px">' + st + '</div>' +
-      (bo && !e.off ? '<button type="button" class="eab" data-j="OFF" data-m="' + e.magic + '" style="margin-top:4px;border-color:var(--r);color:var(--r);font-size:11px;min-height:32px">⏸ STOP EA</button>' : '') +
-      (telOff(e) ? '<button type="button" class="eab" data-j="ON" data-m="' + e.magic + '" style="margin-top:4px;border-color:var(--g);color:var(--g);font-size:11px;min-height:32px">▶ ON SEMULA</button>' : '') + '</div>';
+      '<div class="c" style="font-size:10px;text-align:right">tekan: laporan ▸</div>' + (jb ? '<div style="font-size:11px">' + jb + '</div>' : '') + (e.off ? '<div class="r" style="font-size:11px;font-weight:700">⏸ STOP ENTRY · tiada entry baru</div>' : '') + '<div style="font-size:11px">' + st + '</div>' +
+      (bo && !e.off ? '<button type="button" class="eab" data-j="OFF" data-m="' + e.magic + '" style="margin-top:4px;border-color:var(--r);color:var(--r);font-size:11px;min-height:32px">⏸ STOP ENTRY</button>' : '') +
+      (telOff(e) ? '<button type="button" class="eab" data-j="ON" data-m="' + e.magic + '" style="margin-top:4px;border-color:var(--g);color:var(--g);font-size:11px;min-height:32px">▶ ON ENTRY</button>' : '') + '</div>';
   }).join('') + '</div>';
 }
 // ---------- 4. POSISI TERBUKA ----------
@@ -229,14 +231,14 @@ function tutupSah(j) {
 function eaSah(j, ms) {
   const d = D(), M = ms.split(',').map(Number).filter(x => x), E = (d.ea || []).filter(e => M.includes(e.magic)), on = j === 'ON';
   if (!E.length) return;
-  const semua = !on && M.length > 1, npos = E.reduce((s, e) => s + (e.posisi || 0), 0);
-  $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:440px;margin-top:12vh"><b class="' + (on ? 'g' : 'r') + '" style="letter-spacing:1px">⚠ SAHKAN: ' + (on ? 'ON SEMULA EA' : semua ? 'STOP ALL EA' : 'STOP EA') + '</b>' +
+  const semua = M.length > 1, npos = E.reduce((s, e) => s + (e.posisi || 0), 0);
+  $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:440px;margin-top:12vh"><b class="' + (on ? 'g' : 'r') + '" style="letter-spacing:1px">⚠ SAHKAN: ' + (on ? 'ON ENTRY' : 'STOP ENTRY') + (semua ? ' ALL' : '') + '</b>' +
     '<div class="dim" style="font-size:11px;margin:6px 0">Akaun real ' + esc(AKAUN_REAL) + ':</div>' +
     E.map(e => '<div class="row" style="font-size:12px"><span><b>' + esc(e.nama) + '</b> <span class="dd">#' + e.magic + '</span></span><span class="dim">' + (e.posisi > 0 ? e.posisi + ' posisi' : 'tiada posisi') + '</span></div>').join('') +
-    '<div class="a" style="font-size:11px;margin:8px 0;line-height:1.5">' + (on ? 'EA boleh <b>buka entry baru</b> semula bila setup sampai.' :
-      '<b>Tiada entry baru</b> selepas ini. Posisi terbuka <b>TIDAK ditutup</b>' + (npos ? ' (' + npos + ' posisi kekal dengan SL/TP / BE EA)' : '') + '. ON semula: butang ▶ pada kad EA atau SWITCH & LOT app PC.') +
+    '<div class="a" style="font-size:11px;margin:8px 0;line-height:1.5">' + (on ? 'EA boleh <b>buka entry baru</b> semula bila setup sampai. Corak M15 yang dah terbentuk masa STOP ENTRY tidak dikejar (EA ambil corak pertama hari itu sahaja - hari itu tamat).' :
+      '<b>Tiada entry baru</b> selepas ini. Posisi terbuka <b>TIDAK ditutup</b>' + (npos ? ' (' + npos + ' posisi kekal dengan SL/TP / BE EA)' : '') + '. ON semula: butang ▶ ON ENTRY atau SWITCH & LOT app PC.') +
     '<br>PC laksana dalam ~1 minit (app PC + MT5 real mesti terbuka). Arahan > 3 min dibatalkan.</div>' +
-    '<div class="row"><button id="tidak" type="button">BATAL</button><button id="ya" type="button" class="' + (on ? '' : 'btn-r') + '" style="' + (on ? 'border-color:var(--g);color:var(--g)' : '') + '">' + (on ? 'YA, ON' : 'YA, STOP ' + E.length + ' EA') + '</button></div></div></div>';
+    '<div class="row"><button id="tidak" type="button">BATAL</button><button id="ya" type="button" class="' + (on ? '' : 'btn-r') + '" style="' + (on ? 'border-color:var(--g);color:var(--g)' : '') + '">' + (on ? 'YA, ON ' + E.length + ' EA' : 'YA, STOP ' + E.length + ' EA') + '</button></div></div></div>';
   $('#tidak').onclick = tutupOv; $('#ovbg').onclick = e => { if (e.target.id === 'ovbg') tutupOv(); };
   $('#ya').onclick = async () => {
     $('#ya').disabled = true; $('#ya').textContent = 'menghantar…';
@@ -245,7 +247,7 @@ function eaSah(j, ms) {
       const r = await rpc('perintah_saya_ea', { p_token: TOKEN, p_jenis: jenis, p_akaun: Number(AKAUN_REAL), p_magic: E.map(e => e.magic) });
       tutupOv();
       if (!r || !r.ok) return alert0((r && r.msg) || 'gagal hantar');
-      EA_ST = { id: r.id, jenis, t: Date.now(), r: null, txt: (on ? 'ON ' : 'STOP ') + E.map(e => '#' + e.magic).join(' ') }; lukis(); semakEa();
+      EA_ST = { id: r.id, jenis, t: Date.now(), r: null, txt: (on ? 'ON ENTRY ' : 'STOP ENTRY ') + E.map(e => '#' + e.magic).join(' ') }; lukis(); semakEa();
     } catch (e) { tutupOv(); alert0(e.code === 404 ? 'Fungsi STOP EA belum aktif di server: run UI\\supabase\\23_ea_suis_telefon.sql' : e.message); }
   };
 }
@@ -513,7 +515,7 @@ function lukis() {
   const ada = !adm && !pem ? AKN : lg(x0.kedua) === AKAUN_REAL ? 'c' : lg(x0) === AKAUN_REAL ? 'u' : null;
   if (ada) AKN = ada;
   const tiada = (adm || pem) && P && P.data && !ada ? '<div class="card a">Akaun real ' + AKAUN_REAL + ' tiada dalam data PC. Pastikan MT5 akaun real terbuka di PC dan app PC berjalan.</div>' : '';
-  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.13' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
+  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.14' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
   document.querySelectorAll('.pbb').forEach(b => b.onclick = () => pbBorang(b.dataset.j, b.dataset.ak));   // v1.9 PELABUR
