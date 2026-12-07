@@ -300,6 +300,67 @@ function kesHtml() {
         '<span style="white-space:nowrap"><button type="button" class="btn-a pc" data-i="' + esc(x.id) + '" data-n="' + esc(x.nama || x.id) + '">TUTUP PC</button> <button type="button" class="btn-r pc" data-p="1" data-i="' + esc(x.id) + '" data-n="' + esc(x.nama || x.id) + '">PAKSA</button></span></div></div>';
     }).join('');
 }
+// ---------- v1.15 (Jack 7 Dis): EG MANUAL #202635 - RUN / STOP dari telefon (ADMIN, SQL 24). Status dari snapshot PC (60 s). ----------
+let EGM_S = null, EGM_CMD = null;   // EGM_S = setting kad (localStorage jp_egm) · EGM_CMD = {id, jenis, t, r} arahan terakhir dari telefon
+const EGM_AKTIF = ['CARI_H1', 'CARI_M15', 'TUNGGU'];
+const EGM_NM = { IDLE: 'IDLE', STOP: 'STOP', TUNGGU: 'TUNGGU', CARI_H1: 'SEARCHING H1', CARI_M15: 'SEARCHING M15', ENTRY: 'ENTRY', TERLEPAS: 'TERLEPAS', TAMAT: 'TAMAT', TIADA_H1: 'TIADA EG H1', GAGAL: 'GAGAL', RALAT: 'RALAT' };
+function egmS() {
+  if (!EGM_S) { try { EGM_S = JSON.parse(ls.get('jp_egm') || 'null'); } catch (e) { EGM_S = null; } }
+  if (!EGM_S) { const g = ((P && P.data) || {}).egm; EGM_S = Object.assign({ cara: 1, h1bo: 0, m15bo: 0, arah: -1, lot: 0.01, sl: 100, tp: 150 }, (g && g.set) || {}); }
+  return EGM_S;
+}
+function egmHtml() {
+  const g = ((P && P.data) || {}).egm; if (!g) return '';
+  const S = egmS(), kd = g.kd || {}, on = g.cmd === 'RUN' && EGM_AKTIF.includes(kd.status);
+  const b = (k, v, t) => '<button type="button" class="egb' + (String(S[k]) === String(v) ? ' on' : '') + '" data-k="' + k + '" data-v="' + v + '" style="flex:1;min-height:38px;font-size:11px">' + t + '</button>';
+  const r = h => '<div style="display:flex;gap:6px;margin:4px 0">' + h + '</div>';
+  const lb = t => '<div class="dim" style="font-size:10px;letter-spacing:1px;margin-top:8px">' + t + '</div>';
+  const lit = k => 'flex:1;min-height:46px;font-weight:700;background:' + k + ';border-color:' + k + ';color:#06110b', grey = 'flex:1;min-height:46px;opacity:.5';
+  const stc = EGM_AKTIF.includes(kd.status) ? (kd.status === 'CARI_M15' ? 'g' : 'a') : kd.status === 'ENTRY' ? 'c' : /GAGAL|RALAT|TERLEPAS/.test(kd.status || '') ? 'r' : 'dim';
+  const cs = EGM_CMD && EGM_CMD.r ? EGM_CMD.r : null;
+  return '<div class="h"><span>EG MANUAL · #202635</span><span class="dd">akaun ' + esc(g.akaun) + '</span></div><div class="card" id="egmBox">' +
+    '<div><b class="' + stc + '" style="letter-spacing:1px">' + esc(EGM_NM[kd.status] || kd.status || 'TIADA DATA EA') + '</b>' + (g.umur_s != null && g.umur_s > 120 ? ' <span class="r" style="font-size:11px">data EA lama</span>' : '') + '</div>' +
+    '<div style="font-size:12px;margin-top:2px">' + esc(kd.teks || 'EA EG MANUAL belum hantar status - pasang EA di MT5 PC.') + '</div>' +
+    '<div class="dim" style="font-size:11px">H1 : ' + esc(kd.h1 || '-') + '<br>M15: ' + esc(kd.m15 || '-') + (kd.run_myt ? '<br>RUN: ' + esc(kd.run_myt) + ' MYT' : '') + '</div>' +
+    lb('1. CARA') + r(b('cara', 1, 'EG H1 BARU')) + r(b('cara', 2, 'EG H1 HARI NI → M15')) + r(b('cara', 3, 'M15 SAHAJA')) +
+    (+S.cara === 3 ? lb('2. ARAH') + r(b('arah', -1, 'SELL') + b('arah', 1, 'BUY')) : lb('2. H1') + r(b('h1bo', 0, 'EG H1') + b('h1bo', 1, 'EG H1 + BO'))) +
+    lb('3. M15') + r(b('m15bo', 0, 'EG M15') + b('m15bo', 1, 'EG M15 + BO')) +
+    lb('4. LOT · SL · TP (pips)') + '<div style="display:flex;gap:6px"><input id="egmL" inputmode="decimal" value="' + esc(S.lot) + '" aria-label="Lot" style="margin:4px 0"><input id="egmSl" inputmode="numeric" value="' + esc(S.sl) + '" aria-label="SL" style="margin:4px 0"><input id="egmTp" inputmode="numeric" value="' + esc(S.tp) + '" aria-label="TP" style="margin:4px 0"></div>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" id="egmRun" style="' + (on ? lit('var(--g)') : grey) + '">▶ RUN</button><button type="button" id="egmStop" style="' + (on ? grey : lit('var(--r)')) + '">■ STOP</button></div>' +
+    (EGM_CMD ? '<div style="font-size:11px;margin-top:6px" class="' + (cs && cs.status === 'SIAP' ? 'g' : cs && /GAGAL|BATAL/.test(cs.status) ? 'r' : 'a') + '">' + esc(EGM_CMD.jenis === 'EGM_RUN' ? 'RUN' : 'STOP') + ': ' + esc(cs ? cs.status + (cs.nota ? ' - ' + cs.nota : '') : 'dihantar, tunggu PC ambil (≤ 15 s)…') + '</div>' : '') +
+    '<div class="dd" style="font-size:10px;margin-top:6px">1 RUN = 1 entry · tamat 06:00 MYT · lot dihad 0.05 · status kemas kini ~1 min (snapshot PC)</div></div>';
+}
+function egmBaca() { const S = egmS(); const L = $('#egmL'), A = $('#egmSl'), B = $('#egmTp'); if (L) S.lot = L.value; if (A) S.sl = A.value; if (B) S.tp = B.value; ls.set('jp_egm', JSON.stringify(S)); return S; }
+function egmIkat() {
+  document.querySelectorAll('.egb').forEach(x => x.onclick = () => { const S = egmBaca(); S[x.dataset.k] = +x.dataset.v; ls.set('jp_egm', JSON.stringify(S)); lukis(); });
+  ['#egmL', '#egmSl', '#egmTp'].forEach(k => { const el = $(k); if (el) el.onchange = egmBaca; });
+  const g = ((P && P.data) || {}).egm; if (!g) return;
+  const rb = $('#egmRun'), sb = $('#egmStop');
+  if (rb) rb.onclick = () => {
+    const S = egmBaca(), p = { cara: +S.cara, h1bo: +S.h1bo, m15bo: +S.m15bo, arah: +S.arah, lot: +S.lot, sl: +S.sl, tp: +S.tp };
+    if (!(p.lot >= 0.01 && p.lot <= 1) || !(p.sl >= 10 && p.sl <= 1000) || !(p.tp >= 10 && p.tp <= 3000)) return alert0('Lot 0.01-1 · SL 10-1000 · TP 10-3000 pips');
+    const nm = p.cara === 1 ? 'EG H1 baru' : p.cara === 2 ? 'EG H1 terakhir hari ni' : 'M15 sahaja ' + (p.arah > 0 ? 'BUY' : 'SELL');
+    sah('RUN EG MANUAL?', '<b>' + esc(nm) + (p.cara !== 3 && p.h1bo ? ' + BO' : '') + ' → EG M15' + (p.m15bo ? ' + BO' : '') + '</b><br>Lot ' + p.lot.toFixed(2) + ' · SL ' + p.sl + 'p · TP ' + p.tp + 'p<br>Akaun ' + esc(g.akaun) +
+      '<br><span class="a" style="font-size:11px">EA akan ENTRY sendiri bila setup jumpa. Masa RUN = masa tekan sekarang. PC ambil ≤ 15 s (app PC + MT5 mesti terbuka).</span>', () => egmHantar('EGM_RUN', g.akaun, p));
+  };
+  if (sb) sb.onclick = () => sah('STOP EG MANUAL?', 'EA berhenti cari. <b>Posisi terbuka TIDAK ditutup.</b>', () => egmHantar('EGM_STOP', g.akaun, null));
+}
+async function egmHantar(jenis, akaun, set) {
+  try {
+    const r = await rpc('perintah_saya_egm', { p_token: TOKEN, p_jenis: jenis, p_akaun: Number(akaun), p_set: set });
+    if (!r || !r.ok) return alert0((r && r.msg) || 'gagal hantar');
+    EGM_CMD = { id: r.id, jenis, t: Date.now(), r: null }; lukis(); egmSemak();
+  } catch (e) { alert0(e.code === 404 ? 'Fungsi EG MANUAL belum aktif di server: run UI\\supabase\\24_egm_telefon.sql' : e.message); }
+}
+async function egmSemak() {   // status setiap 5 s sehingga SIAP / GAGAL / BATAL (maks 4 min), kemudian muat snapshot
+  if (!EGM_CMD) return;
+  try { const r = await rpc('perintah_saya_status', { p_token: TOKEN }); const x = r && r.perintah; if (x && x.id === EGM_CMD.id) EGM_CMD.r = x; } catch (e) {}
+  if (!$('#ov').innerHTML && !egmEdit()) lukis();
+  const s = EGM_CMD.r && EGM_CMD.r.status;
+  if (s === 'SIAP' || s === 'GAGAL' || s === 'BATAL') { setTimeout(muat, 3000); setTimeout(muat, 65000); return; }
+  if (Date.now() - EGM_CMD.t < 240000) setTimeout(egmSemak, 5000);
+}
+const egmEdit = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#egmBox') && a.tagName === 'INPUT'); };
 function sah(tajuk, isi, ok) {
   $('#ov').innerHTML = '<div class="ov" id="ovbg"><div class="card" style="max-width:420px;margin-top:20vh"><b class="a">' + esc(tajuk) + '</b><div style="margin:10px 0;line-height:1.6">' + isi + '</div>' +
     '<div class="row"><button id="tidak" type="button">BATAL</button><button id="ya" type="button" class="btn-r">YA, HANTAR</button></div></div></div>';
@@ -515,12 +576,13 @@ function lukis() {
   const ada = !adm && !pem ? AKN : lg(x0.kedua) === AKAUN_REAL ? 'c' : lg(x0) === AKAUN_REAL ? 'u' : null;
   if (ada) AKN = ada;
   const tiada = (adm || pem) && P && P.data && !ada ? '<div class="card a">Akaun real ' + AKAUN_REAL + ' tiada dalam data PC. Pastikan MT5 akaun real terbuka di PC dan app PC berjalan.</div>' : '';
-  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.14' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
+  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? egmHtml() + pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.14' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
   document.querySelectorAll('.pbb').forEach(b => b.onclick = () => pbBorang(b.dataset.j, b.dataset.ak));   // v1.9 PELABUR
   document.querySelectorAll('.pbm').forEach(b => b.onclick = () => pbMinggu(b.dataset.ak));
   document.querySelectorAll('.eab').forEach(b => b.onclick = ev => { ev.stopPropagation(); eaSah(b.dataset.j, b.dataset.m); });   // v1.13 STOP / ON EA
+  egmIkat();   // v1.15 EG MANUAL
   document.querySelectorAll('[data-ea]').forEach(el => { const f = () => plPanel('h', el.dataset.ea); el.onclick = f; el.onkeydown = e => { if (e.key === 'Enter') f(); }; });   // v1.5
   const a = $('#akaun'); if (a) { a.onclick = () => plPanel('h', null); a.onkeydown = e => { if (e.key === 'Enter') plPanel('h'); }; }
   document.querySelectorAll('.k').forEach(el => { const t = () => { const i = el.dataset.i; buka.has(i) ? buka.delete(i) : buka.add(i); lukis(); }; el.onclick = t; el.onkeydown = e => { if (e.key === 'Enter') t(); }; });
@@ -546,7 +608,7 @@ async function muat() {
   else if (rp.status === 'rejected' && rp.reason && rp.reason.code === 404) ralatP = 'Jack Pantau belum aktif di server: jalankan UI\\supabase\\16_pantau.sql dalam Supabase SQL Editor, kemudian restart app PC.';
   if (rk.status === 'fulfilled' && rk.value && rk.value.ok) K = rk.value;
   if (rr.status === 'fulfilled' && rr.value && rr.value.ok) { const m = {}; (rr.value.perintah || []).forEach(p => { if (!m[p.ahli_id]) m[p.ahli_id] = p; }); for (const k in m) PR[k] = m[k]; }
-  if (P || K || ralatP) { tAmbil = Date.now(); lukis(); }
+  if (P || K || ralatP) { tAmbil = Date.now(); if (!egmEdit()) lukis(); }   // v1.15: jangan lukis semula masa Jack menaip lot/SL/TP
   else $('#app').innerHTML = '<div class="card r">Gagal ambil data. Semak internet, tekan ⟳.</div>';
   $('#umur').textContent = tAmbil ? new Date(tAmbil).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) : '';
   clearTimeout(timer); timer = setTimeout(muat, SEGAR_S * 1000);
