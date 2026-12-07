@@ -321,7 +321,7 @@ function egmHtml() {
   return '<div class="h"><span>EG MANUAL · #202635</span><span class="dd">akaun ' + esc(g.akaun) + '</span></div><div class="card" id="egmBox">' +
     '<div><b class="' + stc + '" style="letter-spacing:1px">' + esc(EGM_NM[kd.status] || kd.status || 'TIADA DATA EA') + '</b>' + (g.umur_s != null && g.umur_s > 120 ? ' <span class="r" style="font-size:11px">data EA lama</span>' : '') + '</div>' +
     '<div style="font-size:12px;margin-top:2px">' + esc(kd.teks || 'EA EG MANUAL belum hantar status - pasang EA di MT5 PC.') + '</div>' +
-    '<div class="dim" style="font-size:11px">H1 : ' + esc(kd.h1 || '-') + '<br>M15: ' + esc(kd.m15 || '-') + (kd.run_myt ? '<br>RUN: ' + esc(kd.run_myt) + ' MYT' : '') + '</div>' +
+    '<div class="dim" style="font-size:11px">H1 : ' + esc(kd.h1 || '-') + '<br>M15: ' + esc(kd.m15 || '-') + (kd.run_myt && g.cmd === 'RUN' ? '<br>RUN: ' + esc(kd.run_myt) + ' MYT' : '') + '</div>' +
     lb('1. CARA') + r(b('cara', 1, 'EG H1 BARU')) + r(b('cara', 2, 'EG H1 HARI NI → M15')) + r(b('cara', 3, 'M15 SAHAJA')) +
     (+S.cara === 3 ? lb('2. ARAH') + r(b('arah', -1, 'SELL') + b('arah', 1, 'BUY')) : lb('2. H1') + r(b('h1bo', 0, 'EG H1') + b('h1bo', 1, 'EG H1 + BO'))) +
     lb('3. M15') + r(b('m15bo', 0, 'EG M15') + b('m15bo', 1, 'EG M15 + BO')) +
