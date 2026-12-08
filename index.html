@@ -44,6 +44,7 @@ input{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid va
 <div id="ov"></div>
 <script>
 const URL_SB = "https://zggyxogijbthjmxulavv.supabase.co", KEY = "sb_publishable_lewTn_a8rhi6GYqhonkFpw_GizqeaNO", SEGAR_S = 30;
+const TUTUP_PELABUR = true;   // v1.16 (8 Dis): tutup paparan PELABUR + PEMERHATI
 // v1.10 (Jack 26 Nov 15:35): Jack Pantau fokus AKAUN REAL sahaja - tiada tab CC demo, tiada KESIHATAN CLIENT.
 const AKAUN_REAL = '1150270653';
 const $ = s => document.querySelector(s);
@@ -576,7 +577,7 @@ function lukis() {
   const ada = !adm && !pem ? AKN : lg(x0.kedua) === AKAUN_REAL ? 'c' : lg(x0) === AKAUN_REAL ? 'u' : null;
   if (ada) AKN = ada;
   const tiada = (adm || pem) && P && P.data && !ada ? '<div class="card a">Akaun real ' + AKAUN_REAL + ' tiada dalam data PC. Pastikan MT5 akaun real terbuka di PC dan app PC berjalan.</div>' : '';
-  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? egmHtml() + pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.14' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
+  $('#app').innerHTML = (tiada || ((adm || pem ? '' : aknHtml()) + akaunHtml() + beritaHtml() + eaHtml() + posHtml())) + (adm ? egmHtml() + pelaburAdminHtml() : '') + (adm || pem ? '' : pcSayaHtml()) + '<div class="foot">' + (pem ? 'TENGOK SAHAJA (' + esc((SAYA && SAYA.id) || '') + ')' : adm ? 'Jack Pantau V1.16' : 'Pantau sahaja') + ' · akaun real ' + AKAUN_REAL + ' · data PC setiap 60 s · auto muat ' + SEGAR_S + ' s</div>';
   document.querySelectorAll('[data-akn]').forEach(b => b.onclick = () => { AKN = b.dataset.akn; ls.set('jp_akn', AKN); lukis(); });
   document.querySelectorAll('.tp').forEach(b => b.onclick = () => tutupSah(b.dataset.j));   // v1.6 CLOSE ALL
   document.querySelectorAll('.pbb').forEach(b => b.onclick = () => pbBorang(b.dataset.j, b.dataset.ak));   // v1.9 PELABUR
@@ -597,6 +598,9 @@ async function muat() {
   if (!TOKEN) return loginView();
   $('#bOut').hidden = false; $('#bRef').hidden = false;
   if (!P && !K) $('#app').innerHTML = '<div class="card dim">memuat...</div>';
+  // v1.16 (Jack 8 Dis 13:43 "biar mereka tak nampak apa2"): PELABUR & PEMERHATI ditutup - tiada RPC data, tiada nombor. Buka semula: TUTUP_PELABUR = false.
+  if (TUTUP_PELABUR && (PERANAN === 'PELABUR' || PERANAN === 'PEMERHATI')) { clearTimeout(timer); PB = PBA = P = K = null; $('#umur').textContent = '';
+    $('#app').innerHTML = '<div class="card" style="text-align:center;padding:28px 16px"><b style="letter-spacing:1px">PAPARAN DITUTUP SEMENTARA</b><div class="dim" style="margin-top:10px;font-size:13px">Sila hubungi Jack untuk maklumat akaun.</div></div>'; return; }
   if (PERANAN === 'PELABUR') return muatPelabur();   // v1.9: bahagian sendiri sahaja (SQL 21)
   if (PERANAN === 'PEMERHATI') return muatClient('pemerhati_pantau');   // v1.8: data PC ADMIN, tengok sahaja (SQL 20)
   if (PERANAN !== 'ADMIN') return muatClient();
